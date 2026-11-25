@@ -34,6 +34,7 @@ class Settings:
     redeem_interval_minutes: int
     http_timeout: float
     redeem_delay_seconds: float
+    refresh_stoken: bool
 
     @classmethod
     def load(cls, env_file: str | None = None) -> "Settings":
@@ -73,4 +74,5 @@ class Settings:
             redeem_interval_minutes=redeem_interval,
             http_timeout=float(os.getenv("HTTP_TIMEOUT", "30")),
             redeem_delay_seconds=float(os.getenv("REDEEM_DELAY_SECONDS", "6")),
+            refresh_stoken=_env_bool("REFRESH_STOKEN", True),
         )

@@ -34,5 +34,6 @@ jobs:
           ENABLE_HSR: "true"
           ENABLE_HSR_CHECKIN: "true"
           ENABLE_HSR_REDEEM: "true"
+          REFRESH_STOKEN: "true"
           LOG_LEVEL: INFO
         run: hoyo-auto run

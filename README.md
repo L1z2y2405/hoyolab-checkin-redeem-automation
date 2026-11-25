@@ -51,20 +51,47 @@ Your cookie string must include at minimum:
 |-------|----------------|
 | `ltoken_v2`, `ltuid_v2`, `ltmid_v2` | Daily check-in |
 | `cookie_token_v2`, `account_mid_v2`, `account_id_v2` | Code redemption |
+| `stoken` (or `stoken_v2`) and `mid` / `ltmid_v2` | Auto-refresh of the tokens above |
 
-**How to obtain cookies**
+Browser DevTools cookies **usually do not include `stoken`**. Without it, `cookie_token_v2` expires in days. With `stoken`, each `hoyo-auto run` refreshes `ltoken_v2` and `cookie_token_v2` (same approach as [genshin.py](https://github.com/thesadru/genshin.py) and [torikushiii/hoyolab-auto](https://github.com/torikushiii/hoyolab-auto)). `stoken` itself typically lasts many months.
+
+**How to obtain a browser cookie (short-lived, no refresh)**
 
 1. Log in at [HoYoLAB](https://www.hoyolab.com) in your browser.
 2. Open DevTools → Application → Cookies for `hoyolab.com`.
 3. Copy the required values into a single semicolon-separated string in `.env`.
 
-Reference guide: [HoYoLab Auto cookie guide](https://gist.github.com/torikushiii/59eff33fc8ea89dbc0b2e7652db9d3fd)
+Reference: [HoYoLab Auto cookie guide](https://gist.github.com/torikushiii/59eff33fc8ea89dbc0b2e7652db9d3fd)
+
+**How to obtain `stoken` (recommended)**
+
+Do this **once on your computer**, not on GitHub Actions. Password login may show a captcha or email code.
+
+Option A — [HoYoLAB cookie helper](https://github.com/Smexhy/hoyolab-cookie-helper) (local script, copies a full cookie including `stoken`).
+
+Option B — interactive script (email/password of the HoYoverse account, not Google/Apple).
+Run in a real terminal so you can type the email verification code:
+
+```bash
+source .venv/bin/activate
+pip install genshin rsa
+python3 get_stoken.py
+```
+
+Paste the printed string into `HOYOLAB_COOKIE` (must include `stoken` and `ltmid_v2` / `mid`). Then:
+
+```bash
+hoyo-auto refresh
+```
+
+You should see `Refreshed cookie_token_v2 and ltoken_v2 via stoken`.
 
 **Security notes**
 
-- Never commit `.env` or cookie values to Git.
-- Logs never print full cookie strings.
-- Cookies expire — if authentication fails, refresh your cookie in `.env`.
+- Never commit `.env` or cookie / `stoken` values to Git.
+- Treat `stoken` like a password. Logs never print full cookie strings.
+- Disable refresh with `REFRESH_STOKEN=false` if needed.
+- If `stoken` itself expires, run the helper / genshin.py login again.
 
 ## Usage
 
@@ -84,6 +111,12 @@ Run only code discovery/redemption:
 
 ```bash
 hoyo-auto redeem
+```
+
+Refresh tokens from `stoken` only (no check-in / redeem):
+
+```bash
+hoyo-auto refresh
 ```
 
 Run on a schedule (daily check-in + periodic code polling):
@@ -122,14 +155,16 @@ Example log outcomes:
 - `found N new code(s) to redeem` — new code discovered
 - `redeemed CODE` — redemption succeeded
 - `already redeemed` / `expired` / `invalid` — permanent outcome, won't retry
-- `Cookie is invalid or expired` — refresh your `.env` cookie
+- `Refreshed ltoken_v2 and cookie_token_v2 via stoken` — token refresh succeeded
+- `Cookie is invalid or expired` — refresh your `.env` cookie (or obtain a new `stoken`)
+- `No stoken+mid in cookie — skipping token refresh` — browser cookie only; redeem may expire in days
 
 ## GitHub Actions (daily automation)
 
 Run check-in and code redemption once per day on GitHub-hosted runners.
 
 1. Push this repository to GitHub.
-2. Add repository secret **`HOYOLAB_COOKIE`** (Settings → Secrets and variables → Actions) with the same cookie string used in `.env`.
+2. Add repository secret **`HOYOLAB_COOKIE`** (Settings → Secrets and variables → Actions) with the same cookie string used in `.env` (include `stoken` so Actions can refresh tokens each run).
 3. The workflow in `.github/workflows/daily.yml` runs daily at **07:00 ICT (UTC+7)** and can also be triggered manually (**Actions → Daily HoYoLAB Automation → Run workflow**).
 4. GitHub Actions currently runs **Genshin and HSR check-in + Genshin/HSR code redemption**.
 
@@ -147,7 +182,7 @@ pytest
 
 | Symptom | Likely cause | Action |
 |---------|--------------|--------|
-| `Cookie is invalid or expired` | Session expired | Refresh `HOYOLAB_COOKIE` in `.env` |
+| `Cookie is invalid or expired` | Session expired / no `stoken` | Add `stoken` or refresh `HOYOLAB_COOKIE` |
 | `Redemption disabled` | Missing token cookie fields | Add `cookie_token_v2`, `account_mid_v2`, `account_id_v2` |
 | `no linked game account found` | Game not linked to HoYoLAB | Link Genshin/HSR in HoYoLAB settings |
 | Captcha required | HoYoLAB security challenge | Visit game records on HoYoLAB to solve captcha |
@@ -163,6 +198,7 @@ hoyo_auto/
   config.py        # Environment settings
   redeem.py        # Code discovery orchestration
   state.py         # Local code cache
+  stoken.py        # Refresh ltoken_v2 / cookie_token_v2 from stoken
   games/
     genshin.py     # Genshin check-in + redeem
     hsr.py         # HSR check-in + redeem
@@ -175,4 +211,4 @@ This project automates official HoYoLAB endpoints for personal convenience. Use 
 
 ## Reference
 
-Implementation patterns are based on [torikushiii/hoyolab-auto](https://github.com/torikushiii/hoyolab-auto), scoped down to Genshin + HSR check-in and code redemption only.
+Implementation patterns are based on [torikushiii/hoyolab-auto](https://github.com/torikushiii/hoyolab-auto) and token refresh on [genshin.py](https://github.com/thesadru/genshin.py) `fetch_cookie_with_stoken_v2`, scoped down to Genshin + HSR check-in and code redemption.

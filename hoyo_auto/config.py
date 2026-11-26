@@ -7,6 +7,20 @@ from dotenv import load_dotenv
 import os
 
 
+def _strip_wrapping_quotes(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        return value[1:-1].strip()
+    return value
+
+
+def _clean_cookie(raw: str) -> str:
+    cookie = _strip_wrapping_quotes(raw)
+    if cookie.startswith("HOYOLAB_COOKIE="):
+        cookie = _strip_wrapping_quotes(cookie[len("HOYOLAB_COOKIE=") :])
+    return cookie
+
+
 def _env_bool(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -40,7 +54,7 @@ class Settings:
     def load(cls, env_file: str | None = None) -> "Settings":
         load_dotenv(env_file)
 
-        cookie = os.getenv("HOYOLAB_COOKIE", "").strip()
+        cookie = _clean_cookie(os.getenv("HOYOLAB_COOKIE", ""))
         if not cookie:
             raise ValueError(
                 "HOYOLAB_COOKIE is required. Copy .env.example to .env and set your cookie."

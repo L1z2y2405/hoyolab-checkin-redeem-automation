@@ -27,6 +27,28 @@ jobs:
       - name: Install
         run: pip install .
 
+      - name: Verify cookie field names
+        env:
+          HOYOLAB_COOKIE: ${{ secrets.HOYOLAB_COOKIE }}
+        run: |
+          python - <<'PY'
+          import os
+          from hoyo_auto.auth import missing_checkin_fields
+          from hoyo_auto.stoken import has_stoken
+
+          cookie = os.environ.get("HOYOLAB_COOKIE", "")
+          missing = missing_checkin_fields(cookie)
+          if missing:
+              raise SystemExit(
+                  "HOYOLAB_COOKIE missing " + ", ".join(missing)
+                  + ". Re-run get_stoken.py so the secret includes ltoken_v2, then update HOYOLAB_COOKIE."
+              )
+          if not has_stoken(cookie):
+              print("HOYOLAB_COOKIE has check-in fields but no stoken; token refresh will be skipped")
+          else:
+              print("HOYOLAB_COOKIE has stoken and check-in field names")
+          PY
+
       - name: Run check-in and code redeem
         env:
           HOYOLAB_COOKIE: ${{ secrets.HOYOLAB_COOKIE }}

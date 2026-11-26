@@ -37,6 +37,8 @@ def test_refresh_tokens_updates_ltoken_and_cookie_token():
         assert request.url.path.endswith("/getBySToken")
         assert "stoken=s-token" in request.headers.get("Cookie", "")
         assert "mid=mid123" in request.headers.get("Cookie", "")
+        assert request.headers.get("x-rpc-client_type") == "2"
+        assert request.headers.get("x-rpc-app_id") == "c9oqaq3s3gu8"
         return json_response(
             {
                 "retcode": 0,
@@ -55,6 +57,32 @@ def test_refresh_tokens_updates_ltoken_and_cookie_token():
     assert "ltoken_v2=new-ltoken" in refreshed
     assert "cookie_token_v2=new-ctoken" in refreshed
     assert "stoken=s-token" in refreshed
+
+
+def test_refresh_tokens_makes_stoken_cookie_parseable():
+    from hoyo_auto.auth import parse_cookie
+
+    raw = "stoken=s-token; mid=mid123; ltuid_v2=1"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return json_response(
+            {
+                "retcode": 0,
+                "data": {
+                    "tokens": [
+                        {"token_type": 2, "token": "new-ltoken"},
+                        {"token_type": 4, "token": "new-ctoken"},
+                    ]
+                },
+            }
+        )
+
+    client = HoyoClient()
+    client._client = httpx.Client(transport=httpx.MockTransport(handler))
+    parsed = parse_cookie(refresh_tokens(client, raw))
+    assert parsed.redeem_enabled is True
+    assert "ltoken_v2=new-ltoken" in parsed.checkin_cookie
+    assert "ltmid_v2=mid123" in parsed.checkin_cookie
 
 
 def test_refresh_tokens_skips_without_stoken():

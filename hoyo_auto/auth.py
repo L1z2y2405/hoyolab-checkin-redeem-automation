@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from hoyo_auto.client import HoyoClient
@@ -50,8 +49,45 @@ def _cookie_map(raw: str) -> dict[str, str]:
     return pairs
 
 
+def fill_cookie_aliases(cookies: dict[str, str]) -> dict[str, str]:
+    """Copy legacy / genshin.py names onto the v2 keys check-in and redeem expect."""
+    filled = dict(cookies)
+
+    def first(*keys: str) -> str | None:
+        for key in keys:
+            value = filled.get(key)
+            if value:
+                return value
+        return None
+
+    mid = first("ltmid_v2", "mid", "account_mid_v2")
+    uid = first("ltuid_v2", "ltuid", "account_id_v2", "account_id")
+    ltoken = first("ltoken_v2", "ltoken")
+    cookie_token = first("cookie_token_v2", "cookie_token")
+
+    if mid:
+        filled.setdefault("ltmid_v2", mid)
+        filled.setdefault("mid", mid)
+        filled.setdefault("account_mid_v2", mid)
+    if uid:
+        filled.setdefault("ltuid_v2", uid)
+        filled.setdefault("account_id_v2", uid)
+        filled.setdefault("ltuid", uid)
+        filled.setdefault("account_id", uid)
+    if ltoken:
+        filled.setdefault("ltoken_v2", ltoken)
+    if cookie_token:
+        filled.setdefault("cookie_token_v2", cookie_token)
+    return filled
+
+
+def missing_checkin_fields(raw: str) -> list[str]:
+    cookies = fill_cookie_aliases(_cookie_map(raw))
+    return [k for k in CHECKIN_COOKIE_KEYS if not cookies.get(k)]
+
+
 def parse_cookie(raw: str) -> ParsedCookie:
-    cookies = _cookie_map(raw)
+    cookies = fill_cookie_aliases(_cookie_map(raw))
     missing = [k for k in CHECKIN_COOKIE_KEYS if not cookies.get(k)]
     if missing:
         raise ValueError(
@@ -75,10 +111,11 @@ def filter_cookie(raw: str, whitelist: tuple[str, ...]) -> str:
 
 
 def extract_ltuid(raw: str) -> str:
-    match = re.search(r"ltuid(?:_v2)?=([^;]+)", raw)
-    if not match:
+    cookies = fill_cookie_aliases(_cookie_map(raw))
+    uid = cookies.get("ltuid_v2") or cookies.get("ltuid") or cookies.get("account_id_v2")
+    if not uid:
         raise ValueError("Could not find ltuid or ltuid_v2 in HOYOLAB_COOKIE")
-    return match.group(1)
+    return uid
 
 
 def resolve_game_account(

@@ -12,6 +12,7 @@ from pathlib import Path
 from dataclasses import replace
 
 from hoyo_auto import __version__
+from hoyo_auto.auth import missing_checkin_fields
 from hoyo_auto.checkin import run_check_in
 from hoyo_auto.client import HoyoClient
 from hoyo_auto.config import Settings
@@ -35,6 +36,23 @@ def run_once(settings: Settings, *, checkin: bool = True, redeem: bool = True) -
         if settings.refresh_stoken:
             refreshed = refresh_tokens(client, settings.cookie)
             settings = replace(settings, cookie=refreshed)
+
+        missing = missing_checkin_fields(settings.cookie)
+        if missing:
+            if has_stoken(settings.cookie) and "ltoken_v2" in missing:
+                logger.error(
+                    "Cookie missing %s after stoken refresh. "
+                    "HoYoverse did not return ltoken_v2 — check the refresh "
+                    "warning above, then re-run get_stoken.py and update "
+                    "HOYOLAB_COOKIE / the GitHub Actions secret.",
+                    ", ".join(missing),
+                )
+            else:
+                logger.error(
+                    "Cookie missing required fields for check-in: %s",
+                    ", ".join(missing),
+                )
+            return 2
 
         if checkin:
             logger.info("Starting daily check-in")

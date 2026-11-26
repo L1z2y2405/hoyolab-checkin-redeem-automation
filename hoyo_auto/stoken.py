@@ -13,8 +13,8 @@ import random
 import string
 import time
 
-from hoyo_auto.auth import _cookie_map
-from hoyo_auto.client import HoyoClient
+from hoyo_auto.auth import _cookie_map, fill_cookie_aliases
+from hoyo_auto.client import HOYOLAB_HEADERS, HoyoClient
 
 logger = logging.getLogger(__name__)
 
@@ -70,15 +70,25 @@ def refresh_tokens(client: HoyoClient, raw_cookie: str) -> str:
         )
         return raw_cookie
 
-    cookie_header = f"stoken={stoken}; mid={mid}; ltmid_v2={mid}"
+    cookies = fill_cookie_aliases(_cookie_map(raw_cookie))
+    cookies["stoken"] = stoken
+    cookies["mid"] = mid
+    cookie_header = "; ".join(f"{k}={v}" for k, v in cookies.items())
+    ds = _dynamic_secret()
     try:
+        # Match genshin.py: app DS + app_id, without HoYoLAB web client_type/Referer.
         response = client.post(
             REFRESH_URL,
             json={"dst_token_types": [TOKEN_TYPE_LTOKEN, TOKEN_TYPE_COOKIE_TOKEN]},
+            hoyolab=False,
             headers={
                 "Cookie": cookie_header,
-                "DS": _dynamic_secret(),
+                "DS": ds,
+                "User-Agent": HOYOLAB_HEADERS["User-Agent"],
                 "x-rpc-app_id": APP_ID,
+                "x-rpc-client_type": "2",
+                "Referer": "https://account.hoyoverse.com/",
+                "Origin": "https://account.hoyoverse.com",
             },
         )
     except Exception as exc:
@@ -101,14 +111,16 @@ def refresh_tokens(client: HoyoClient, raw_cookie: str) -> str:
     retcode = body.get("retcode", -1)
     if retcode != 0:
         logger.warning(
-            "stoken refresh failed (retcode=%s) — using existing cookie. "
-            "Obtain a new stoken via the cookie helper if this persists.",
+            "stoken refresh failed (retcode=%s, message=%s) — using existing cookie. "
+            "Obtain a new stoken via get_stoken.py if this persists.",
             retcode,
+            body.get("message"),
         )
         return raw_cookie
 
     updates: dict[str, str] = {}
-    for token in (body.get("data") or {}).get("tokens") or []:
+    data = body.get("data") or {}
+    for token in data.get("tokens") or []:
         token_type = token.get("token_type")
         value = token.get("token")
         if not value:
@@ -118,13 +130,26 @@ def refresh_tokens(client: HoyoClient, raw_cookie: str) -> str:
         elif token_type == TOKEN_TYPE_COOKIE_TOKEN:
             updates["cookie_token_v2"] = value
 
+    user_info = data.get("user_info") or {}
+    aid = user_info.get("aid") or user_info.get("account_id")
+    user_mid = user_info.get("mid")
+    if aid:
+        updates.setdefault("ltuid_v2", str(aid))
+        updates.setdefault("account_id_v2", str(aid))
+    if user_mid:
+        updates.setdefault("ltmid_v2", str(user_mid))
+        updates.setdefault("account_mid_v2", str(user_mid))
+        updates.setdefault("mid", str(user_mid))
+
     if not updates:
         logger.warning("stoken refresh returned no tokens — using existing cookie")
         return raw_cookie
 
     refreshed = upsert_cookie(raw_cookie, updates)
+    refreshed_map = fill_cookie_aliases(_cookie_map(refreshed))
+    refreshed = "; ".join(f"{k}={v}" for k, v in refreshed_map.items())
     logger.info(
         "Refreshed %s via stoken",
-        " and ".join(sorted(updates)),
+        " and ".join(sorted(k for k in updates if k in ("ltoken_v2", "cookie_token_v2"))),
     )
     return refreshed

@@ -35,6 +35,16 @@ def test_parse_cookie_disables_redemption_without_token_fields():
     assert parsed.redeem_enabled is False
 
 
+def test_parse_cookie_accepts_legacy_and_genshin_aliases():
+    parsed = parse_cookie("ltoken=a; ltuid=1; mid=abc; cookie_token=t; account_id=1")
+    assert parsed.redeem_enabled is True
+    assert "ltoken_v2=a" in parsed.checkin_cookie
+    assert "ltuid_v2=1" in parsed.checkin_cookie
+    assert "ltmid_v2=abc" in parsed.checkin_cookie
+    assert "cookie_token_v2=t" in parsed.checkin_cookie
+    assert extract_ltuid("stoken=s; account_id_v2=99; ltmid_v2=m") == "99"
+
+
 def test_extract_ltuid_supports_v2():
     assert extract_ltuid(FULL_COOKIE) == "12345"
 

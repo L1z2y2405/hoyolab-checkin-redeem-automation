@@ -7,6 +7,17 @@ import pytest
 from hoyo_auto.config import Settings
 
 
+def test_settings_strips_quoted_cookie_secret(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("HOYOLAB_COOKIE", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'HOYOLAB_COOKIE="ltoken_v2=a; ltuid_v2=1; ltmid_v2=b"\n',
+        encoding="utf-8",
+    )
+    settings = Settings.load(str(env_file))
+    assert settings.cookie == "ltoken_v2=a; ltuid_v2=1; ltmid_v2=b"
+
+
 def test_settings_requires_cookie(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("HOYOLAB_COOKIE", raising=False)
     env_file = tmp_path / ".env"
